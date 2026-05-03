@@ -214,6 +214,7 @@ private final class WindowMover {
 
         let grab = CGPoint(x: win.frame.midX,
                            y: win.frame.minY + Self.titleBarYOffset)
+        let originalOrigin = win.frame.origin
 
         // Remember the user's cursor location so we can put it back.
         let originalCursor = CGEvent(source: nil)?.location ?? grab
@@ -248,6 +249,23 @@ private final class WindowMover {
 
         // Restore the cursor.
         postMouse(.mouseMoved,      at: originalCursor,        source: src)
+
+        // Snap the window back to its original origin via AX. On a
+        // successful Space switch this is a no-op (the window kept its
+        // origin in the new Space). On a failed switch — no adjacent
+        // Space, or a window that can't move between Spaces like a
+        // fullscreen one — this undoes the few-pixel drift caused by the
+        // synthesized drag, matching the native behavior where pressing
+        // ⌃← on the leftmost Space leaves the window untouched.
+        restorePosition(of: win.element, to: originalOrigin)
+    }
+
+    private func restorePosition(of window: AXUIElement, to origin: CGPoint) {
+        var pt = origin
+        guard let value = AXValueCreate(.cgPoint, &pt) else { return }
+        AXUIElementSetAttributeValue(window,
+                                     kAXPositionAttribute as CFString,
+                                     value)
     }
 
     private func postMouse(_ type: CGEventType,
