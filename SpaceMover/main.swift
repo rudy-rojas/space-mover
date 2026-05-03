@@ -179,10 +179,21 @@ private func currentActiveWindow() -> ActiveWindow? {
 
 private final class WindowMover {
 
-    /// Title bars on macOS are roughly 28pt tall; the upper 12pt is a safe
-    /// region to grab without hitting the traffic-light buttons (which sit
-    /// near the leading edge anyway, far from horizontal midpoint).
-    private static let titleBarYOffset: CGFloat = 12.0
+    /// Vertical offset from the top of the window. The first few px of
+    /// the title bar are reserved as a drag handle by macOS itself,
+    /// regardless of what the app draws below (custom title bars in
+    /// VSCode, Chrome, Slack, etc. respect this strip). 4 px sits safely
+    /// inside it and avoids landing on any title-bar widget.
+    private static let titleBarYOffset: CGFloat = 4.0
+
+    /// Horizontal offset from the leading edge of the window. The three
+    /// traffic-light buttons sit at roughly x=8…67. 8 px past the right
+    /// edge of the green button lands at x≈75 — a region that stays
+    /// draggable in apps that fill the title bar's center with content
+    /// (VSCode, Chrome, Slack, Electron-based apps in general). Using
+    /// midX would land on top of tabs / breadcrumbs / search bars and
+    /// the drag gesture wouldn't engage.
+    private static let titleBarXOffset: CGFloat = 78.0
 
     /// Hold time after issuing ⌃Arrow, in microseconds. Sequoia's
     /// Space-switch animation is ~600ms; we add headroom.
@@ -212,7 +223,7 @@ private final class WindowMover {
             return
         }
 
-        let grab = CGPoint(x: win.frame.midX,
+        let grab = CGPoint(x: win.frame.minX + Self.titleBarXOffset,
                            y: win.frame.minY + Self.titleBarYOffset)
         let originalOrigin = win.frame.origin
 
