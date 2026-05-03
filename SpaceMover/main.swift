@@ -388,9 +388,104 @@ private final class HotkeyManager {
     }
 }
 
+// MARK: - LaunchAgent self-install
+
+private let kLaunchAgentLabel = "com.user.spacemover"
+
+/// True when the process is running under launchd as *our* service —
+/// not just any launchd-spawned descendant. Terminal itself is a
+/// LaunchAgent (`com.apple.Terminal`), so all its child processes
+/// inherit `XPC_SERVICE_NAME=com.apple.Terminal`. A naive non-nil check
+/// would therefore return true for binaries launched from the shell.
+/// Compare against our own Label to detect only the case where launchd
+/// spawned us as the SpaceMover service.
+private func runningUnderLaunchd() -> Bool {
+    return ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] == kLaunchAgentLabel
+}
+
+/// First-run path (double-click from Finder): write the LaunchAgent
+/// plist pointing at the currently running .app and hand off control to
+/// launchd. Idempotent — safe to call on every standalone launch.
+private func bootstrapLaunchAgentAndExit() {
+    let home = FileManager.default.homeDirectoryForCurrentUser.path
+    let agentDir = "\(home)/Library/LaunchAgents"
+    let plistPath = "\(agentDir)/\(kLaunchAgentLabel).plist"
+    let exe = currentExecutablePath()
+
+    try? FileManager.default.createDirectory(atPath: agentDir,
+                                             withIntermediateDirectories: true)
+
+    let plist = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    <plist version="1.0">
+    <dict>
+        <key>Label</key>
+        <string>\(kLaunchAgentLabel)</string>
+        <key>ProgramArguments</key>
+        <array>
+            <string>\(exe)</string>
+        </array>
+        <key>RunAtLoad</key>
+        <true/>
+        <key>KeepAlive</key>
+        <true/>
+        <key>ThrottleInterval</key>
+        <integer>10</integer>
+        <key>ProcessType</key>
+        <string>Interactive</string>
+        <key>StandardOutPath</key>
+        <string>/tmp/spacemover.log</string>
+        <key>StandardErrorPath</key>
+        <string>/tmp/spacemover.log</string>
+    </dict>
+    </plist>
+    """
+
+    do {
+        try plist.write(toFile: plistPath, atomically: true, encoding: .utf8)
+        log("Wrote LaunchAgent: \(plistPath) → \(exe)")
+    } catch {
+        log("Failed to write LaunchAgent plist: \(error). Continuing anyway.")
+    }
+
+    // `load -w` is a no-op if already loaded; `kickstart -k` then forces
+    // launchd to (re)spawn the agent so the just-written path is what
+    // ends up running.
+    runLaunchctl(["load", "-w", plistPath])
+    runLaunchctl(["kickstart", "-k", "gui/\(getuid())/\(kLaunchAgentLabel)"])
+}
+
+private func runLaunchctl(_ args: [String]) {
+    let task = Process()
+    task.launchPath = "/bin/launchctl"
+    task.arguments = args
+    do {
+        try task.run()
+        task.waitUntilExit()
+        log("launchctl \(args.joined(separator: " ")) → exit \(task.terminationStatus)")
+    } catch {
+        log("launchctl \(args.joined(separator: " ")) failed: \(error)")
+    }
+}
+
 // MARK: - Bootstrap
 
 log("SpaceMover starting (pid \(getpid()), exe \(currentExecutablePath()))")
+
+if !runningUnderLaunchd() {
+    // First run, or user double-clicked the .app. Trigger the
+    // Accessibility prompt now (more reliable from a Finder-launched
+    // process than from a launchd-managed one), register ourselves as
+    // a LaunchAgent, then exit so the launchd-spawned copy is the
+    // single instance going forward.
+    log("Standalone launch detected — installing LaunchAgent and handing off.")
+    let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+    _ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
+    bootstrapLaunchAgentAndExit()
+    log("Exiting standalone instance; launchd is now in charge.")
+    exit(0)
+}
 
 waitForAccessibilityPermission()
 

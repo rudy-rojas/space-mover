@@ -45,6 +45,51 @@ CoreGraphics.
 
 ---
 
+## Install on another Mac (release flow)
+
+Use this if you just want to run SpaceMover on a Sequoia machine — no
+Xcode required.
+
+1. Copy `release/SpaceMover-1.0.zip` to the target Mac and unzip it.
+   You should now have a folder containing `SpaceMover.app` and
+   `Install.command`.
+2. (Optional but recommended) Drag `SpaceMover.app` into `/Applications`.
+   Keep `Install.command` next to it in the same folder for the next
+   step.
+3. Double-click **`Install.command`**. Terminal opens, the script
+   strips the macOS quarantine flag (needed because the app is
+   ad-hoc-signed without a Developer ID), launches SpaceMover, and
+   prints the next-step instructions.
+4. macOS shows the Accessibility prompt. Click **Open System
+   Settings**. The Accessibility panel appears. If `SpaceMover` is
+   already in the list, toggle it ON. If not, click `+`, navigate to
+   `SpaceMover.app`, click **Open**, then toggle ON.
+5. Within ~3 seconds the hotkey becomes active. SpaceMover registers
+   itself as a LaunchAgent automatically and starts on every login
+   from now on.
+
+Verify:
+
+```bash
+tail -f /tmp/spacemover.log
+launchctl list | grep spacemover
+```
+
+You should see `Hotkey listener active.` in the log.
+
+If you prefer the manual route over `Install.command`:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/SpaceMover.app
+open /Applications/SpaceMover.app
+```
+
+Or right-click `SpaceMover.app` → **Open** → confirm.
+
+To uninstall later, see [Uninstall](#uninstall) below.
+
+---
+
 ## Build
 
 ### With Xcode
@@ -277,7 +322,14 @@ Switch to another app and retry.
 
 - [SpaceMover/main.swift](SpaceMover/main.swift) — full agent
   implementation.
-- [com.user.spacemover.plist](com.user.spacemover.plist) — LaunchAgent
-  descriptor; copied to `~/Library/LaunchAgents/`.
+- [com.user.spacemover.plist](com.user.spacemover.plist) — reference
+  LaunchAgent descriptor (the .app self-installs an equivalent file
+  at `~/Library/LaunchAgents/com.user.spacemover.plist` on first run).
 - [SpaceMover.xcodeproj](SpaceMover.xcodeproj/) — Xcode project
   (Command Line Tool target, deployment macOS 11.5).
+- [release/SpaceMover.app](release/SpaceMover.app) — ready-to-run
+  ad-hoc-signed universal bundle (arm64 + x86_64).
+- [release/Install.command](release/Install.command) — one-click
+  installer script: strips Gatekeeper quarantine and launches the app.
+- [release/SpaceMover-1.0.zip](release/SpaceMover-1.0.zip) — bundle +
+  installer compressed for distribution.
