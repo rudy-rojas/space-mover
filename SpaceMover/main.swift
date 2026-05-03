@@ -186,15 +186,6 @@ private final class WindowMover {
     /// inside it and avoids landing on any title-bar widget.
     private static let titleBarYOffset: CGFloat = 4.0
 
-    /// Horizontal offset from the leading edge of the window. The three
-    /// traffic-light buttons sit at roughly x=8…67. 8 px past the right
-    /// edge of the green button lands at x≈75 — a region that stays
-    /// draggable in apps that fill the title bar's center with content
-    /// (VSCode, Chrome, Slack, Electron-based apps in general). Using
-    /// midX would land on top of tabs / breadcrumbs / search bars and
-    /// the drag gesture wouldn't engage.
-    private static let titleBarXOffset: CGFloat = 78.0
-
     /// Hold time after issuing ⌃Arrow, in microseconds. Sequoia's
     /// Space-switch animation is ~600ms; we add headroom.
     private static let animationHoldMicros: UInt32 = 800_000
@@ -223,7 +214,7 @@ private final class WindowMover {
             return
         }
 
-        let grab = CGPoint(x: win.frame.minX + Self.titleBarXOffset,
+        let grab = CGPoint(x: win.frame.midX,
                            y: win.frame.minY + Self.titleBarYOffset)
         let originalOrigin = win.frame.origin
 
